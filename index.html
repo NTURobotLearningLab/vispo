@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Yu-Hsiang Fu, Po-Chen Ko, Shao-Hua Sun">
+<meta name="robots" content="noindex,nofollow">
+<title>VISPO — Steering Video Planner via Preference Optimization</title>
+<meta name="description" content="VISPO uses successes and failures from robot trials to train a video planner to favor strategies the same robot can execute reliably.">
+<meta property="og:title" content="VISPO — Steering Video Planner via Preference Optimization">
+<meta property="og:image" content="assets/mug-vispo.webp">
+<link rel="icon" href="assets/mark.svg?v=B2">
+<link rel="stylesheet" href="style.css">
+<script src="data.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+<symbol id="doc" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM13 2v6h6M8 12h7m-7 4h7"/></symbol>
+<symbol id="mug" viewBox="0 0 24 24"><path d="M3 5h13v10a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM16 7h2.5a3.5 3.5 0 0 1 0 7H16"/></symbol>
+<symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><path d="M12 2v20M8 5H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M16 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M8 10l-2 2 2 2m8-4 2 2-2 2"/></symbol>
+<symbol id="enlarge" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+</svg>
+<a class="skip" href="#overview">Skip to overview</a>
+<header>
+<div class="wrap top">
+  <a class="brand" href="#overview">VISPO</a>
+  <nav aria-label="Sections" id="menu">
+    <a href="#overview" aria-current="location">Overview</a>
+    <a href="#method">Method</a>
+    <a href="#results">Results</a>
+    <a href="#ablations">Ablations</a>
+  </nav>
+  <a class="paper" href="vispo.pdf" target="_blank" rel="noopener" aria-label="Read the paper (PDF in new tab)"><svg><use href="#doc"/></svg>Paper</a>
+  <button class="mobile" aria-label="Toggle navigation" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+</div>
+</header>
+<main class="wrap">
+<section id="overview" aria-labelledby="title">
+  <div class="intro">
+    <div class="wordmark"><img src="assets/mark.svg?v=B2" width="64" height="56" alt="">VISPO</div>
+    <h1 id="title">Steering Video Planner<br> via Preference Optimization</h1>
+    <div class="authors"><a href="https://seanfu56.github.io/seanfu.github.io/">Yu-Hsiang Fu</a><a href="https://pochen-ko.github.io/">Po-Chen Ko</a><a href="https://shaohua0116.github.io/">Shao-Hua Sun</a></div>
+    <a class="lab" href="https://nturll.xyz/"><img src="assets/ntu-rll.png" alt="" width="26" height="26">NTU Robot Learning Lab</a>
+    <p>A robot can grasp a mug by the rim or the handle. Which is more reliable?<br> VISPO uses trial outcomes to teach a video planner which strategy to favor.</p>
+  </div>
+  <div class="toolbar">
+    <div class="switch" id="example" role="group" aria-label="Trajectory example">
+      <button data-key="real" aria-pressed="true"><svg><use href="#mug"/></svg>Pick mug</button>
+      <button data-key="meta" aria-pressed="false"><svg><use href="#box"/></svg>Assembly</button>
+    </div>
+    <div class="tools"><span id="scope">Real robot · 20 trials per method</span><button id="compare"><svg><use href="#split"/></svg>Compare</button></div>
+  </div>
+  <figure aria-live="polite">
+    <div id="gallery" aria-label="Execution success rates"></div>
+    <figcaption id="insight"></figcaption>
+  </figure>
+  <noscript><img src="assets/mug-vispo.webp" alt="VISPO trajectories favor the mug rim."><p>On the real robot, mug picking succeeds in 18 out of 20 VISPO trials and 8 out of 20 base trials. See the paper for the complete results.</p></noscript>
+</section>
+
+<section id="method">
+  <div class="eyebrow">Method</div>
+  <h2>How does VISPO learn which plan to favor?</h2>
+  <p class="lead">A video planner predicts future frames from a camera image and an instruction. An action model turns those frames into movements. VISPO (Video Steering via Preference Optimization) uses execution outcomes to update the planner while keeping the action model fixed.</p>
+  <ol class="steps">
+    <li>
+      <h3>Start with expert demonstrations</h3>
+      <button class="stage" aria-label="Enlarge illustration for start with expert demonstrations" data-caption="Expert grasps. Colors distinguish three strategies.">
+        <img src="assets/grasps.jpg" width="1183" height="1023" loading="lazy" alt="One green approach to the rim and two approaches to the handle in red and blue.">
+        <span class="zoom"><svg><use href="#enlarge"/></svg></span>
+      </button>
+      <p>Experts grasp the mug by its rim or from two angles at the handle. The planner learns all three approaches, even though the handle requires more precise alignment.</p>
+    </li>
+    <li>
+      <h3>Learn from robot trials</h3>
+      <button class="stage" aria-label="Enlarge illustration for learn from robot trials" data-caption="Base planner on PiPER. Green paths succeeded and red paths failed.">
+        <img src="assets/mug-base.webp" width="1200" height="1000" loading="lazy" alt="The base planner tries both the handle and the rim. Many handle grasps fail.">
+        <span class="zoom"><svg><use href="#enlarge"/></svg></span>
+      </button>
+      <p>The robot tries one plan per starting scene. A Gaussian process uses the outcomes and video features from a frozen <a href="https://github.com/facebookresearch/vjepa2">V-JEPA 2</a> encoder to predict which plans will succeed.</p>
+    </li>
+    <li>
+      <h3>Compare plans from the same start</h3>
+      <button class="stage" aria-label="Enlarge illustration for compare plans from the same start" data-caption="Two candidate plans from the same image. Each row shows three frames.">
+        <img src="assets/rim.jpg" width="1224" height="400" loading="lazy" alt="A plan to grasp the rim.">
+        <img src="assets/handle.jpg" width="1224" height="400" loading="lazy" alt="An alternative plan approaching the same mug from the side.">
+        <span class="zoom"><svg><use href="#enlarge"/></svg></span>
+      </button>
+      <p>For the same image and instruction, optical flow from <a href="https://github.com/princeton-vl/RAFT">RAFT</a> guides the planner toward distinct motions. The reward model ranks these plans without additional robot trials.</p>
+    </li>
+    <li>
+      <h3>Update the video planner</h3>
+      <button class="stage" aria-label="Enlarge illustration for update the video planner" data-caption="After preference training, more paths reach the rim.">
+        <img src="assets/mug-vispo.webp" width="1200" height="1000" loading="lazy" alt="Most paths lead to the rim, with fewer failures.">
+        <span class="zoom"><svg><use href="#enlarge"/></svg></span>
+      </button>
+      <p><a href="https://arxiv.org/abs/2311.12908">Direct preference optimization (DPO)</a> trains the planner to favor the higher-scoring plan in each pair. At test time, the planner generates one plan and the same action model executes it.</p>
+    </li>
+  </ol>
+  <button id="framework" class="subtle"><svg><use href="#enlarge"/></svg>View full method diagram</button>
+</section>
+
+<section id="results">
+  <div class="eyebrow">Results</div>
+  <h2>Does the robot succeed more often?</h2>
+  <p class="lead">VISPO achieved the highest average success rate on all three benchmarks. The largest gain was on the PiPER arm, where the average rose from 53% to 88% across five tasks.</p>
+  <h3 class="metric-key">Mean success rate <span>Base <svg><use href="#arrow"/></svg> VISPO</span></h3>
+  <div class="metrics" id="bench" role="group" aria-label="Select a benchmark"></div>
+  <div class="chart-top">
+    <h3>Task success rate</h3>
+    <label><span class="sr">Select task</span><select id="task"></select></label>
+  </div>
+  <div aria-live="polite">
+    <div id="bars"></div>
+    <p id="context"></p>
+    <p class="note" id="sample"></p>
+  </div>
+  <details class="full"><summary>All task scores</summary><div class="scroll" tabindex="0" role="region" aria-label="Task scores by method"><table id="scores"></table></div></details>
+  <p class="note">The base planner uses expert demonstrations. Direct DPO pairs successes and failures from different starting scenes. VISPO compares plans from the same starting scene. All three use the same fixed <a href="https://huggingface.co/blog/smolvla">SmolVLA</a>-based action model within each benchmark.</p>
+</section>
+
+<section id="ablations">
+  <div class="eyebrow">Ablations</div>
+  <h2>What makes a difference?</h2>
+  <p class="lead">On the real robot, switching from a neural reward model to a Gaussian process raised success by <strong>9 percentage points</strong>. Guiding candidate motions with optical flow added <strong>16 points</strong> over independent sampling in a separate comparison.</p>
+  <div id="studies"></div>
+  <p class="note">Average task success rates from Table III. Each comparison changes one component of VISPO. The two gains cannot be added together.</p>
+</section>
+</main>
+<footer><div class="wrap">
+  <div><b>VISPO</b> <span>Robot Learning Lab · National Taiwan University</span></div>
+  <a href="vispo.pdf" target="_blank" rel="noopener"><svg><use href="#doc"/></svg>Read paper (PDF)</a>
+  <a href="#overview">Back to top <svg><use href="#up"/></svg></a>
+</div></footer>
+
+<dialog aria-labelledby="zoom-title">
+  <div class="d-head"><h3 id="zoom-title"></h3><button aria-label="Close" autofocus><svg><use href="#cross"/></svg></button></div>
+  <div id="large"></div>
+  <p id="legend"></p>
+</dialog>
+</body>
+</html>
